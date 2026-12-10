@@ -4,6 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>이미지 변환기</title>
+  <!-- PWA (크롬 설치) -->
+  <meta name="description" content="PNG · ICO · PDF 이미지 변환기" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="이미지 변환기" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-180.png" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <!-- Google Fonts -->
@@ -21,7 +32,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 
   <script>
-    tailwind.config = {
+    if (window.tailwind) tailwind.config = {
       theme: {
         extend: {
           fontFamily: {
@@ -58,7 +69,12 @@
         </div>
         <h1 class="text-base font-bold text-slate-900 tracking-tight">이미지 변환기</h1>
       </div>
-      <span class="text-xs text-slate-400 font-medium">PNG · ICO · PDF</span>
+      <div class="flex items-center gap-3">
+        <span class="text-xs text-slate-400 font-medium">PNG · ICO · PDF</span>
+        <button type="button" id="installBtn" class="hidden text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition-colors">
+          <i class="fa-solid fa-download mr-1"></i>앱 설치
+        </button>
+      </div>
     </div>
   </header>
 
@@ -1197,6 +1213,44 @@
     }));
 
     window.addEventListener('DOMContentLoaded', initEvents);
+
+    // ===== PWA: 서비스워커 등록 · 설치 버튼 · 파일 열기 연동 =====
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW 등록 실패', err));
+      });
+    }
+
+    let deferredInstallPrompt = null;
+    const installBtn = document.getElementById('installBtn');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      installBtn.classList.remove('hidden');
+    });
+    installBtn.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installBtn.classList.add('hidden');
+    });
+    window.addEventListener('appinstalled', () => {
+      installBtn.classList.add('hidden');
+      showToast('앱으로 설치되었어요', 'success');
+    });
+
+    // 설치된 앱에서 "연결 프로그램 → 이미지 변환기"로 연 파일을 바로 목록에 추가
+    if ('launchQueue' in window) {
+      window.launchQueue.setConsumer(async (params) => {
+        if (!params.files || params.files.length === 0) return;
+        const files = [];
+        for (const handle of params.files) {
+          try { files.push(await handle.getFile()); } catch (_) {}
+        }
+        if (files.length > 0) processIncomingFiles(files);
+      });
+    }
   </script>
 </body>
 </html>
